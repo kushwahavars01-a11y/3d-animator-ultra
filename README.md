@@ -174,4 +174,4 @@ window.__SEEK__ = async (t, frameIndex = 0, info = {}) => {
 
 ## 📄 License
 
-MIT
+ MIT
