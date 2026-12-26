@@ -1,0 +1,6 @@
+{
+  "name": "3d-animator-ultra",
+  "description": "Unrestricted deterministic Three.js, GLSL, Puppeteer, and FFmpeg 3D animation skill repository with live interactive timeline preview, file explorer, and CLI render builder.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

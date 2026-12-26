@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --canvas: #0b0c10;
+  --surface: #12141a;
+  --surface-elevated: #181b23;
+  --border: #232732;
+  --border-strong: #323847;
+  --text-primary: #eef0f6;
+  --text-secondary: #a2abbe;
+  --text-muted: #70798e;
+  --accent: #d49a4a;
+  --accent-hover: #e2aa5b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+/* Subtle custom scrollbars for code & file panes */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #252a36;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #353c4d;
+}

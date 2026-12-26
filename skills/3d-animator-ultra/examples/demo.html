@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3d-animator-ultra — Harmonic Resonator Demo</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0c10;
+        font-family: system-ui, -apple-system, sans-serif;
+        color: #e6e8ef;
+      }
+      #stage { position: fixed; inset: 0; }
+      #hud {
+        position: fixed;
+        left: 24px;
+        right: 24px;
+        bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 10px 16px;
+        background: rgba(18, 20, 26, 0.88);
+        border: 1px solid #252a36;
+        border-radius: 10px;
+        font-size: 12px;
+        z-index: 10;
+      }
+      #hud button {
+        padding: 6px 14px;
+        border: 1px solid #394052;
+        border-radius: 6px;
+        background: #1b1f29;
+        color: #f3f4f6;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      #hud button:hover { border-color: #d49a4a; color: #d49a4a; }
+      #hud input[type='range'] { flex: 1; accent-color: #d49a4a; cursor: pointer; }
+      #readout { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; color: #c7cddb; min-width: 128px; text-align: right; }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="hud">
+      <button id="toggle">Pause</button>
+      <input id="scrub" type="range" min="0" max="6" step="0.01" value="0" />
+      <span id="readout">0.00s · F000</span>
+    </div>
+
+    <script type="module">
+      import {
+        THREE,
+        TAU,
+        createDeterministicStage,
+        createPRNG,
+        createStudioRig,
+        createBrushedMetalTexture,
+        createContactShadowTexture,
+        createCameraRig,
+        GLSL_LIB,
+      } from '../engine/core.js';
+
+      const DURATION = 6.0;
+      const FPS = 30;
+      const params = new URLSearchParams(window.location.search);
+      const isHeadless = params.get('headless') === '1' || window.__HEADLESS_RENDER__ === true;
+      if (isHeadless) document.getElementById('hud').style.display = 'none';
+
+      const stage = createDeterministicStage({
+        container: document.getElementById('stage'),
+        title: 'Harmonic Resonator',
+        duration: DURATION,
+        fps: FPS,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        background: 0x0b0c10,
+        fog: { color: 0x0b0c10, density: 0.045 },
+      });
+
+      const { scene, camera } = stage;
+      createStudioRig(scene, { shadowBounds: 6.5, isSoftwareGl: stage.isSoftwareGl });
+
+      const rng = createPRNG(202604);
+      const brushedBump = createBrushedMetalTexture({ size: 512, seed: 77, streakAlpha: 0.16 });
+      brushedBump.repeat.set(3, 1);
+
+      // Materials with distinct roughness & metalness contrast
+      const basaltMat = new THREE.MeshStandardMaterial({
+        color: 0x111318,
+        roughness: 0.92,
+        metalness: 0.06,
+      });
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xcf9b54,
+        roughness: 0.26,
+        metalness: 0.92,
+        bumpMap: brushedBump,
+        bumpScale: 0.015,
+      });
+      const titaniumMat = new THREE.MeshStandardMaterial({
+        color: 0x8b95a6,
+        roughness: 0.34,
+        metalness: 0.88,
+        bumpMap: brushedBump,
+        bumpScale: 0.01,
+      });
+      const darkAnodizedMat = new THREE.MeshStandardMaterial({
+        color: 0x2a2f3a,
+        roughness: 0.5,
+        metalness: 0.68,
+      });
+
+      // Floor plane + soft radial contact shadow
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), basaltMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 7.2),
+        new THREE.MeshBasicMaterial({
+          map: createContactShadowTexture({ innerAlpha: 0.62 }),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = 0.012;
+      scene.add(shadowPlane);
+
+      // Hero composite assembly (grounded at y = 0)
+      const hero = new THREE.Group();
+      scene.add(hero);
+
+      const coreY = 1.95;
+
+      // Stepped architectural plinth
+      const baseLower = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.25, 0.24, 48), basaltMat);
+      baseLower.position.y = 0.12;
+      baseLower.castShadow = true;
+      baseLower.receiveShadow = true;
+      hero.add(baseLower);
+
+      const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.56, 0.1, 48), brassMat);
+      baseCollar.position.y = 0.29;
+      baseCollar.receiveShadow = true;
+      hero.add(baseCollar);
+
+      // Curved yoke arms rising from plinth sockets up to outer gimbal bearing housings
+      for (const side of [-1, 1]) {
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 1.48, 0.22, 0),
+          new THREE.Vector3(side * 1.88, 0.85, 0),
+          new THREE.Vector3(side * 1.94, 1.48, 0),
+          new THREE.Vector3(side * 1.76, coreY, 0),
+        ]);
+        const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 28, 0.068, 16, false), darkAnodizedMat);
+        arm.castShadow = true;
+        hero.add(arm);
+
+        const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.12, 20), brassMat);
+        socket.position.set(side * 1.48, 0.26, 0);
+        hero.add(socket);
+
+        const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.16, 20), brassMat);
+        bearing.rotation.z = Math.PI / 2;
+        bearing.position.set(side * 1.74, coreY, 0);
+        hero.add(bearing);
+
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.26, 12), titaniumMat);
+        axle.rotation.z = Math.PI / 2;
+        axle.position.set(side * 1.63, coreY, 0);
+        hero.add(axle);
+      }
+
+      // True nested articulated gimbal hierarchy (every pin stays seated!)
+      const gimbals = new THREE.Group();
+      gimbals.position.y = coreY;
+      hero.add(gimbals);
+
+      const outerGimbal = new THREE.Group();
+      gimbals.add(outerGimbal);
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.072, 24, 96), titaniumMat);
+      outerRing.castShadow = true;
+      outerGimbal.add(outerRing);
+
+      // Outer-to-middle trunnion pins along Y
+      for (const side of [-1, 1]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.30, 12), brassMat);
+        pin.position.set(0, side * 1.37, 0);
+        outerGimbal.add(pin);
+      }
+
+      const midGimbal = new THREE.Group();
+      outerGimbal.add(midGimbal);
+      const midRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.052, 24, 84), brassMat);
+      midRing.castShadow = true;
+      midGimbal.add(midRing);
+
+      // Middle-to-inner trunnion pins along X
+      for (const side of [-1, 1]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.30, 12), titaniumMat);
+        pin.rotation.z = Math.PI / 2;
+        pin.position.set(side * 1.07, 0, 0);
+        midGimbal.add(pin);
+      }
+
+      const innerGimbal = new THREE.Group();
+      midGimbal.add(innerGimbal);
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.038, 20, 72), titaniumMat);
+      innerRing.castShadow = true;
+      innerGimbal.add(innerRing);
+
+      // Custom GLSL displaced Fresnel resonator core with studio specular & rim
+      const coreUniforms = {
+        uTime: { value: 0 },
+      };
+      const coreMat = new THREE.ShaderMaterial({
+        uniforms: coreUniforms,
+        vertexShader: `
+          uniform float uTime;
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying float vDisp;
+          ${GLSL_LIB.noise}
+          void main() {
+            vec3 p = position * 2.1 + vec3(sin(uTime), cos(uTime), sin(uTime * 2.0)) * 0.42;
+            float n = fbm(p);
+            vDisp = n;
+            vec3 displaced = position + normal * (n * 0.13);
+            vNormal = normalize(mat3(modelMatrix) * normal);
+            vec4 world = modelMatrix * vec4(displaced, 1.0);
+            vWorldPos = world.xyz;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          varying float vDisp;
+          ${GLSL_LIB.color}
+          void main() {
+            vec3 faceN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+            vec3 N = normalize(mix(normalize(vNormal), faceN, 0.42));
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            vec3 L = normalize(vec3(5.5, 7.5, 4.5));
+            vec3 H = normalize(L + V);
+            float diff = max(dot(N, L), 0.0) * 0.72 + 0.28;
+            float spec = pow(max(dot(N, H), 0.0), 36.0);
+            float fres = fresnelTerm(N, V, 2.2);
+            vec3 pal = iqPalette(
+              vDisp * 0.55 + fres * 0.28 + uTime * 0.16,
+              vec3(0.46, 0.34, 0.22),
+              vec3(0.42, 0.30, 0.16),
+              vec3(1.0, 1.0, 0.85),
+              vec3(0.02, 0.12, 0.24)
+            );
+            vec3 baseCol = mix(vec3(0.24, 0.16, 0.09), pal, 0.55 + 0.45 * clamp(vDisp + 0.5, 0.0, 1.0));
+            vec3 col = baseCol * diff + vec3(1.0, 0.78, 0.42) * (pow(fres, 2.8) * 0.85 + spec * 0.65);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      });
+      const coreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.56, 5), coreMat);
+      innerGimbal.add(coreMesh);
+
+      // Instanced orbital harmonic nodes
+      const NODE_COUNT = 72;
+      const nodeGeo = new THREE.OctahedronGeometry(0.042, 0);
+      const nodes = new THREE.InstancedMesh(nodeGeo, brassMat, NODE_COUNT);
+      nodes.frustumCulled = false;
+      const nodeSeeds = Array.from({ length: NODE_COUNT }, (_, i) => ({
+        angle: (i / NODE_COUNT) * TAU,
+        radius: 2.15 + rng() * 0.95,
+        tilt: (rng() - 0.5) * 0.8,
+        speed: i % 2 === 0 ? 1 : -1,
+        height: (rng() - 0.5) * 0.52,
+      }));
+      scene.add(nodes);
+
+      // Seamless loop camera spline framed with full pedestal breathing room
+      const camRig = createCameraRig({
+        positionPoints: [
+          new THREE.Vector3(0.0, 2.75, 7.9),
+          new THREE.Vector3(5.8, 3.25, 5.2),
+          new THREE.Vector3(6.8, 2.25, -3.9),
+          new THREE.Vector3(-1.6, 3.55, -7.2),
+          new THREE.Vector3(-6.6, 2.35, 2.2),
+        ],
+        targetPoints: [
+          new THREE.Vector3(0, 1.52, 0),
+          new THREE.Vector3(0, 1.58, 0),
+          new THREE.Vector3(0, 1.50, 0),
+          new THREE.Vector3(0, 1.58, 0),
+          new THREE.Vector3(0, 1.52, 0),
+        ],
+        closed: true,
+      });
+
+      const dummy = new THREE.Object3D();
+
+      stage.onSeek((t) => {
+        const u = (t % DURATION) / DURATION;
+        const theta = u * TAU;
+
+        coreUniforms.uTime.value = theta;
+        outerGimbal.rotation.x = Math.sin(theta) * 0.55;
+        midGimbal.rotation.y = theta;
+        innerGimbal.rotation.x = -theta * 2;
+        coreMesh.rotation.y = theta;
+
+        for (let i = 0; i < NODE_COUNT; i++) {
+          const s = nodeSeeds[i];
+          const a = s.angle + theta * s.speed;
+          dummy.position.set(
+            Math.cos(a) * s.radius,
+            coreY + Math.sin(a * 2 + s.angle) * s.height + s.tilt * 0.35,
+            Math.sin(a) * s.radius,
+          );
+          dummy.rotation.set(a, a * 0.5, 0);
+          const sc = 0.72 + 0.34 * Math.sin(theta * 2 + i * 0.3);
+          dummy.scale.setScalar(sc);
+          dummy.updateMatrix();
+          nodes.setMatrixAt(i, dummy.matrix);
+        }
+        nodes.instanceMatrix.needsUpdate = true;
+
+        camRig.apply(camera, u);
+      });
+
+      stage.markReady();
+
+      // Interactive browser preview controls (disabled in headless render.mjs)
+      if (!isHeadless) {
+        const scrub = document.getElementById('scrub');
+        const toggle = document.getElementById('toggle');
+        const readout = document.getElementById('readout');
+        let playing = true;
+        let currentT = 0;
+        let lastTs = performance.now();
+
+        const updateReadout = (t) => {
+          const f = Math.round(t * FPS);
+          readout.textContent = `${t.toFixed(2)}s · F${String(f).padStart(3, '0')}`;
+          scrub.value = String(t);
+        };
+
+        toggle.addEventListener('click', () => {
+          playing = !playing;
+          toggle.textContent = playing ? 'Pause' : 'Play';
+          lastTs = performance.now();
+        });
+
+        scrub.addEventListener('input', () => {
+          playing = false;
+          toggle.textContent = 'Play';
+          currentT = Number(scrub.value);
+          window.__SEEK__(currentT, Math.round(currentT * FPS));
+          updateReadout(currentT);
+        });
+
+        window.addEventListener('resize', () => {
+          stage.setSize(window.innerWidth, window.innerHeight);
+          window.__SEEK__(currentT, Math.round(currentT * FPS));
+        });
+
+        const loop = (now) => {
+          const dt = (now - lastTs) / 1000;
+          lastTs = now;
+          if (playing) {
+            currentT = (currentT + dt) % DURATION;
+            window.__SEEK__(currentT, Math.round(currentT * FPS));
+            updateReadout(currentT);
+          }
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      }
+    </script>
+  </body>
+</html>
