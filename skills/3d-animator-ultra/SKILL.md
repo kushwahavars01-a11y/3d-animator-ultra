@@ -1,3 +1,4 @@
+---
 name: 3d-animator-ultra
 description: >-
 Unrestricted, cinema-grade deterministic Three.js + GLSL + Puppeteer/FFmpeg
